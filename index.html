@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Two Claudes</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--side:#f4f5f7;--field:#fff;--ink:#16191d;--dim:#5c6570;--line:#dde1e6;--accent:#2563c9;--on:#fff;--track:#dbe6f8;
+--warn:#b86e00;--warn-t:#f8e6c8;--bad:#c4302f;--bad-t:#f9dcdb;--ok:#1b7a3a}
+@media(prefers-color-scheme:dark){:root{--bg:#191b1e;--side:#212428;--field:#1f2226;--ink:#e9ebee;--dim:#a0a9b3;--line:#363b41;--accent:#6ea3f2;--on:#0e1520;--track:#263753;
+--warn:#f0b04a;--warn-t:#4a3818;--bad:#f0807d;--bad-t:#4e2827;--ok:#6cc987}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;display:grid;grid-template-columns:300px 1fr;background:var(--bg);color:var(--ink);font:14px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+h1,h2,h3,p{margin:0}h1{font-size:16px;font-weight:600}h2{font-size:14px;font-weight:600}
+button{font:inherit;font-weight:600;color:inherit;background:var(--field);border:1px solid var(--line);border-radius:6px;padding:6px 14px;cursor:pointer;white-space:nowrap}
+button:hover:not(:disabled){border-color:var(--dim)}button:disabled{opacity:.45;cursor:default}
+button.main{background:var(--accent);border-color:var(--accent);color:var(--on);padding-inline:22px}
+button.link{border:0;background:none;padding:0;color:var(--accent)}button.link:hover{text-decoration:underline}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+aside{background:var(--side);border-right:1px solid var(--line);padding:20px;overflow:auto;display:flex;flex-direction:column;gap:20px}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.dim{color:var(--dim)}.small{font-size:12px}
+.account{border-top:1px solid var(--line);padding-top:16px;display:grid;gap:12px}
+.account .who{overflow-wrap:anywhere}
+.meter{display:grid;gap:4px}.meter .bar b{font-variant-numeric:tabular-nums}
+.track{height:8px;border-radius:4px;background:var(--track);overflow:hidden}.fill{height:100%;border-radius:4px;background:var(--accent)}
+.warn .track{background:var(--warn-t)}.warn .fill{background:var(--warn)}.full .track{background:var(--bad-t)}.full .fill{background:var(--bad)}
+main{min-width:0;display:flex;flex-direction:column;gap:16px;padding:20px 24px;overflow:auto}
+label{display:block;font-weight:600;margin-bottom:6px}
+textarea,input{width:100%;font:inherit;color:inherit;background:var(--field);border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+::placeholder{color:var(--dim);opacity:1}
+textarea{height:108px;resize:vertical;display:block}
+.folder{display:flex;gap:8px;align-items:end}.folder>div{flex:1;min-width:0}.folder button{height:37px}
+#message{padding:10px 14px;border-radius:6px;background:var(--side);border:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}
+#message.bad{border-color:var(--bad)}#message.done{border-color:var(--ok)}
+#run{flex:1;min-height:300px;display:flex;flex-direction:column;gap:16px}
+#steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:6px}
+#steps li{padding:10px 14px;min-width:0}#steps li+li{border-left:1px solid var(--line)}
+#steps .st{font-weight:600}.running .st{color:var(--accent)}.done .st{color:var(--ok)}.failed .st,.limit .st{color:var(--bad)}.waiting .st,.skipped .st{color:var(--dim);font-weight:400}
+.tabs{display:flex;gap:20px;border-bottom:1px solid var(--line);align-items:center}
+.tabs [role=tab]{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;padding:6px 0;color:var(--dim);font-weight:400}
+.tabs [aria-selected=true]{color:var(--ink);border-color:var(--accent);font-weight:600}
+.tabs .link{margin-left:auto}
+#panel{flex:1;min-height:0;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+#panel.mono{font:13px/1.55 Consolas,ui-monospace,monospace}
+.entry{display:grid;grid-template-columns:64px 74px 1fr;gap:8px;padding:3px 0}.entry>*{min-width:0}
+#about{margin-top:auto;border-top:1px solid var(--line);padding-top:16px;display:grid;gap:8px}
+#demo{background:var(--warn-t);border-radius:6px;padding:6px 10px}
+</style>
+<aside>
+  <h1>Two Claudes</h1>
+  <p id="demo" class="small" hidden>Test mode. A stand-in is used and the figures are made up.</p>
+  <div class="bar"><h2>Usage</h2><button id="refresh" class="link">Refresh</button></div>
+  <div id="accounts" style="display:contents"></div>
+  <div id="about" class="small"><div class="bar"><span id="version" class="dim"></span><button id="check" class="link">Check for updates</button></div><p id="update" role="status" hidden></p><button id="install" class="main" hidden>Restart to update</button></div>
+</aside>
+<main>
+  <div><label for="task">Task</label><textarea id="task" autofocus placeholder="Describe what to build or change"></textarea></div>
+  <div class="folder">
+    <div><label for="folder">Project folder</label><input id="folder" spellcheck="false" placeholder="Optional. A new folder is made if empty"></div>
+    <button id="pick">Browse…</button><button id="stop" hidden>Stop</button><button id="go" class="main">Run</button>
+  </div>
+  <p id="message" role="status" hidden></p>
+  <section id="run" hidden>
+    <ol id="steps"></ol>
+    <div class="tabs"><div role="tablist" style="display:contents" id="tabs"></div><button class="link" id="open">Open folder</button></div>
+    <div id="panel" role="tabpanel" tabindex="0"></div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
+async function call(name, arg) {
+  const r = await window.twoClaudes.call(name, arg);
+  if (r.error) throw new Error(r.error);
+  return r.value;
+}
+const ROLE = { A: 'Builds and fixes', B: 'Reviews, read-only' };
+const LABEL = { waiting: 'Waiting', running: 'Working', done: 'Done', failed: 'Stopped', limit: 'Usage limit reached', skipped: 'Not needed' };
+const TABS = { activity: 'Activity', result: 'Result', review: 'Review', files: 'Files' };
+let tab = 'activity', last = null, wasRunning = false, problem = '', drawn = {};
+// Redraw a part only when its data changed, so focus, scroll and selection survive.
+const changed = (part, data) => { const k = JSON.stringify(data); if (drawn[part] === k) return false; drawn[part] = k; return true; };
+
+const time = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const day = (ms) => new Date(ms).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const span = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`; };
+
+function meter(w, now) {
+  const over = w.resetsAt && w.resetsAt * 1000 < now;
+  const p = over ? 0 : Math.min(100, w.percent);
+  const level = p >= 90 ? 'full' : p >= 75 ? 'warn' : '';
+  const fill = el('div', 'fill'); fill.style.width = p + '%';
+  const track = el('div', 'track', fill);
+  track.setAttribute('role', 'meter'); track.setAttribute('aria-label', w.label);
+  track.setAttribute('aria-valuemin', 0); track.setAttribute('aria-valuemax', 100); track.setAttribute('aria-valuenow', p);
+  const resets = over ? 'Has reset since the last check' : w.resetsAt ? 'Resets ' + day(w.resetsAt * 1000) : w.resets ? 'Resets ' + w.resets : '';
+  const note = p >= 100 ? 'Limit reached. ' : level === 'full' ? 'Almost used up. ' : level === 'warn' ? 'Getting high. ' : '';
+  return el('div', 'meter ' + level,
+    el('div', 'bar', el('span', '', w.label.replace('Current session', 'Current session (5 hours)')), el('b', '', over ? '–' : p + '%')), track, el('div', 'small dim', note + resets));
+}
+function account(k, a, now) {
+  const plan = a.plan ? a.plan[0].toUpperCase() + a.plan.slice(1) + ' plan' : '';
+  const box = el('section', 'account');
+  const login = el('button', a.signedIn === false ? '' : 'link', a.signedIn === false ? 'Sign in' : 'Change');
+  login.setAttribute('aria-label', `${a.signedIn === false ? 'Sign in to' : 'Change'} account ${k}`);
+  login.onclick = () => act('login', k);
+  const who = a.signedIn === false ? 'Not signed in' : a.signedIn ? [a.email || 'Signed in', plan].filter(Boolean).join(', ') : 'Checking…';
+  box.append(el('div', '', el('div', 'bar', el('h2', '', 'Account ' + k), login), el('p', 'small dim', ROLE[k]), el('p', 'small who', who)));
+  if (a.signedIn !== false) box.append(...a.windows.map((w) => meter(w, now)));
+  if (a.note) box.append(el('p', 'small dim', a.note));
+  else if (a.updated && a.windows.length) box.append(el('p', 'small dim', 'Updated ' + (now - a.updated > 864e5 ? day(a.updated) : time(a.updated))));
+  return box;
+}
+function drawPanel(run) {
+  const p = $('panel');
+  if (!changed('panel', [tab, run.id, tab === 'activity' ? run.log : tab === 'result' ? [run.result, run.status] : run[tab]])) return;
+  p.className = tab === 'files' ? 'mono' : '';
+  if (tab === 'activity') {
+    const atEnd = p.scrollHeight - p.scrollTop - p.clientHeight < 60;
+    p.replaceChildren(...run.log.map((l) => el('div', 'entry', el('span', 'dim', time(l.at)), el('b', '', l.who === 'app' ? 'App' : 'Account ' + l.who), el('span', '', l.text))));
+    if (atEnd) p.scrollTop = p.scrollHeight;
+    return;
+  }
+  const busy = run.status === 'running';
+  const text = tab === 'files' ? run.files.join('\n') : tab === 'result' ? (busy ? '' : run.result) : run.review;
+  const none = { result: 'There is no result.', review: 'There is no review.', files: 'No files were changed.' }[tab];
+  p.textContent = text || (busy ? 'Nothing here yet. This fills in as the run goes on.' : none);
+  p.scrollTop = 0;
+}
+const UPDATE = {
+  checking: () => 'Checking…', latest: () => 'You have the latest version.',
+  downloading: (a) => `Downloading version ${a.next} (${a.percent}%)`, ready: (a) => `Version ${a.next} is ready.`,
+  failed: () => 'Could not check for updates. Try again later.',
+};
+function draw(s) {
+  $('version').textContent = 'Version ' + s.app.version;
+  const news = UPDATE[s.app.status] ? UPDATE[s.app.status](s.app) : '';
+  if (changed('update', news)) { $('update').hidden = !news; $('update').textContent = news; }
+  $('check').hidden = s.demo || s.app.status === 'ready';
+  $('check').disabled = ['checking', 'downloading'].includes(s.app.status);
+  $('install').hidden = s.app.status !== 'ready';
+  $('install').disabled = !!s.run && s.run.status === 'running';
+  last = s;
+  const { run, usage, now } = s, running = !!run && run.status === 'running';
+  $('demo').hidden = !s.demo;
+  $('refresh').disabled = usage.checking || running;
+  $('refresh').textContent = usage.checking ? 'Checking…' : 'Refresh';
+  if (changed('accounts', [usage.A, usage.B, Math.floor(now / 60000)])) $('accounts').replaceChildren(account('A', usage.A, now), account('B', usage.B, now));
+  $('go').hidden = running; $('stop').hidden = !running; $('stop').disabled = running && run.stopping;
+  $('task').disabled = $('folder').disabled = $('pick').disabled = running;
+  const text = problem || (run && run.message) || '';
+  $('message').hidden = !text; $('message').textContent = text;
+  $('message').className = !problem && run && run.status === 'done' ? 'done' : 'bad';
+  $('run').hidden = !run;
+  if (!run) return;
+  if (wasRunning && !running) tab = run.status === 'done' ? 'result' : 'activity';
+  wasRunning = running;
+  $('steps').replaceChildren(...run.steps.map((x) => {
+    const facts = [x.started ? span((x.ended || now) - x.started) : '', x.tokens ? x.tokens.toLocaleString() + ' tokens written' : '', x.effort ? x.effort + ' effort' : ''].filter(Boolean).join(', ');
+    return el('li', x.status, el('div', '', el('b', '', x.name), el('span', 'dim', '  Account ' + x.account)), el('div', 'st', LABEL[x.status]), el('div', 'small dim', facts || '\u00a0'));
+  }));
+  for (const b of $('tabs').children) b.setAttribute('aria-selected', b.dataset.tab === tab);
+  drawPanel(run);
+}
+let timer;
+async function poll() {
+  clearTimeout(timer);
+  try { draw(await call('state')); } finally { timer = setTimeout(poll, 1000); }
+}
+async function act(name, arg) {
+  try { problem = ''; await call(name, arg); } catch (e) { problem = e.message; }
+  poll();
+}
+for (const [k, name] of Object.entries(TABS)) {
+  const b = el('button', '', name);
+  b.dataset.tab = k; b.setAttribute('role', 'tab');
+  b.onclick = () => { tab = k; draw(last); };
+  $('tabs').append(b);
+}
+$('go').onclick = () => { tab = 'activity'; act('run', { task: $('task').value, folder: $('folder').value }); };
+$('stop').onclick = () => act('stop');
+$('refresh').onclick = () => act('refresh');
+$('check').onclick = () => act('checkUpdate');
+$('install').onclick = () => act('installUpdate');
+$('open').onclick = () => act('openFolder');
+$('pick').onclick = async () => { const f = await call('pickFolder'); if (f) $('folder').value = f; };
+// Coming back from the sign-in window: look again.
+window.addEventListener('focus', () => { if (last && (last.usage.A.signedIn === false || last.usage.B.signedIn === false)) act('refresh'); });
+poll();
+</script>
+</html>

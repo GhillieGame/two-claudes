@@ -1,0 +1,4 @@
+effortless 1.72.0 by HeyCubit, MIT licence (see LICENSE)
+From https://github.com/HeyCubit/effortless commit 7912a6ccdf0a562274a74f1f06f1306722c163db
+Only the files the plugin needs are included.
+One change, in hooks/register.tsx: cacheSafe() also accepts Opus and Sonnet 5.6.

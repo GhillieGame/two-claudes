@@ -1,0 +1,68 @@
+{
+  "name": "two-claudes",
+  "productName": "Two Claudes",
+  "version": "3.0.0",
+  "description": "Two Claude accounts working on one task",
+  "author": "GhillieGame",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/run-tests.js",
+    "build": "electron-builder --win nsis --x64 --publish never",
+    "test:window": "node test/window.js"
+  },
+  "devDependencies": {
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0",
+    "playwright-core": "1.66.1"
+  },
+  "build": {
+    "appId": "local.two-claudes",
+    "files": [
+      "main.js",
+      "preload.js",
+      "engine.js",
+      "updater.js",
+      "index.html"
+    ],
+    "extraResources": [
+      "login-a.bat",
+      "login-b.bat",
+      {
+        "from": "test/fake-claude.js",
+        "to": "fake-claude.js"
+      },
+      {
+        "from": "plugins/effortless",
+        "to": "effortless"
+      }
+    ],
+    "electronLanguages": [
+      "en-US"
+    ],
+    "win": {
+      "icon": "icon.png",
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "Two-Claudes-Setup.exe",
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "GhillieGame",
+      "repo": "two-claudes",
+      "releaseType": "release"
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/GhillieGame/two-claudes.git"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  }
+}

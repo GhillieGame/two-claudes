@@ -1,1 +1,35 @@
-# two-claudes
+# Two Claudes
+
+A small Windows app that lets two Claude accounts work on one task. Account A builds, account B reviews with read-only tools, and account A fixes what B found.
+
+## Install
+
+1. Install [Claude Code](https://claude.com/claude-code) and run `claude update`.
+2. Download **Two-Claudes-Setup.exe** from the [latest release](https://github.com/GhillieGame/two-claudes/releases/latest) and run it. Windows may warn that the publisher is unknown, because the app is not signed. Choose **More info**, then **Run anyway**.
+3. Press **Sign in** on each account. You sign in on Claude's own page. The app never handles passwords or tokens.
+
+After that the app updates itself: it checks when it opens, downloads a new version, and shows **Restart to update**.
+
+To try it without using any usage, press Win+R and run:
+
+    "%LOCALAPPDATA%\Programs\two-claudes\Two Claudes.exe" --demo
+
+## Good to know
+
+- A edits files in the project folder without asking. Use a folder you trust and have a copy of. With no folder given, a new one is made in `Documents\Two Claudes`.
+- A cannot run most commands, such as tests or installs. `BUILDER_ARGS` in `engine.js` sets what is allowed.
+- If an account reaches its usage limit the run stops, even if paid extra usage is on. The app never switches accounts to get around a limit.
+- `ANTHROPIC_API_KEY` and similar settings are removed, so only the signed-in subscriptions are used.
+- Checking usage does not spend any.
+
+## effortless
+
+Both accounts use [effortless](https://github.com/HeyCubit/effortless) by HeyCubit (MIT licence), which picks the effort for each step with one small Haiku request. The copy in `plugins/effortless` is version 1.72.0 with one line changed; see `CHANGED-HERE.txt` there.
+
+## Release a new version
+
+Raise `version` in `package.json` and push to `main`. GitHub tests the app on Windows, builds the installer and publishes it. Installed apps then offer the update.
+
+    npm ci
+    npm test
+    npm start -- --demo

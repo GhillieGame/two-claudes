@@ -1,0 +1,87 @@
+name: Test and release
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      previous: ${{ steps.version.outputs.previous }}
+      publish: ${{ steps.version.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npm run test:window
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: app
+          path: |
+            dist/window.png
+            dist/latest.yml
+            dist/Two-Claudes-Setup.exe
+            dist/Two-Claudes-Setup.exe.blockmap
+      - id: version
+        name: Is this a new version?
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          previous=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // ""')
+          publish=false
+          if [ "$GITHUB_REF" = refs/heads/main ] && [ "$GITHUB_EVENT_NAME" = push ] && ! gh release view "v$version" >/dev/null 2>&1; then publish=true; fi
+          { echo "version=$version"; echo "previous=${previous#v}"; echo "publish=$publish"; } | tee -a "$GITHUB_OUTPUT"
+
+  release:
+    needs: build
+    if: needs.build.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: app
+          path: dist
+      # One command with every file, so apps never see a half-finished release.
+      - run: gh release create "v$VERSION" dist/Two-Claudes-Setup.exe dist/Two-Claudes-Setup.exe.blockmap dist/latest.yml --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Version $VERSION" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+
+  update:
+    name: Update from the previous version
+    needs: [build, release]
+    if: needs.build.outputs.previous != ''
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: ./test/update.ps1 -Old $env:OLD -New $env:NEW
+        shell: pwsh
+        env:
+          OLD: ${{ needs.build.outputs.previous }}
+          NEW: ${{ needs.build.outputs.version }}
