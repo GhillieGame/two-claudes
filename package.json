@@ -1,7 +1,7 @@
 {
   "name": "two-claudes",
   "productName": "Two Claudes",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "Two Claude accounts working on one task",
   "author": "GhillieGame",
   "private": true,

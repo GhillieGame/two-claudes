@@ -44,7 +44,8 @@ textarea{height:108px;resize:vertical;display:block}
 #panel{flex:1;min-height:0;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 #panel.mono{font:13px/1.55 Consolas,ui-monospace,monospace}
 .entry{display:grid;grid-template-columns:64px 74px 1fr;gap:8px;padding:3px 0}.entry>*{min-width:0}
-#about{margin-top:auto;border-top:1px solid var(--line);padding-top:16px;display:grid;gap:8px}
+/* Stays in view while the accounts scroll, so an update is never missed. */
+#about{position:sticky;bottom:-20px;margin:auto -20px -20px;padding:14px 20px 20px;background:var(--side);border-top:1px solid var(--line);display:grid;gap:8px}
 #demo{background:var(--warn-t);border-radius:6px;padding:6px 10px}
 </style>
 <aside>
