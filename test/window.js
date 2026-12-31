@@ -56,7 +56,7 @@ const fs = require('fs'), os = require('os'), path = require('path');
     console.log('Window, run, projects, sign-in and Claude Code buttons work on', os.version());
   } finally {
     // The windows it opened wait for a key press, which would keep this test open too.
-    for (const t of ['Sign in*', 'Claude Code, account*', 'Administrator:*']) spawnSync('taskkill', ['/F', '/T', '/FI', `WINDOWTITLE eq ${t}`]);
+    for (const t of ['Sign in*', 'Claude Code, account*', 'Administrator:  Sign in*', 'Administrator:  Claude Code, account*']) spawnSync('taskkill', ['/F', '/T', '/FI', `WINDOWTITLE eq ${t}`]);
     await Promise.race([app.close(), new Promise((r) => setTimeout(r, 10000))]);
     app.process().kill();
   }
