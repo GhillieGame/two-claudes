@@ -62,8 +62,15 @@ jobs:
         with:
           name: app
           path: dist
-      # One command with every file, so apps never see a half-finished release.
-      - run: gh release create "v$VERSION" dist/Two-Claudes-Setup.exe dist/Two-Claudes-Setup.exe.blockmap dist/latest.yml --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Version $VERSION" --generate-notes
+      # Files go up on a hidden draft first, so apps never see a half-finished release.
+      # GitHub sometimes answers with a server error, so it tries up to 4 times.
+      - run: |
+          for try in 1 2 3 4; do
+            if gh release create "v$VERSION" dist/Two-Claudes-Setup.exe dist/Two-Claudes-Setup.exe.blockmap dist/latest.yml --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Version $VERSION" --generate-notes; then exit 0; fi
+            sleep $((try * 15))
+            if [ "$(gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = false ]; then exit 0; fi
+          done
+          exit 1
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.build.outputs.version }}
