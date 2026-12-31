@@ -7,9 +7,19 @@ const fs = require('fs'), os = require('os'), path = require('path');
 
 (async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'two-claudes-window-'));
-  const mark = path.join(dir, 'login.txt');
+  const mark = path.join(dir, 'calls.txt');
+  // Waits until the stand-in has been called in a way that matches.
+  const called = async (want) => {
+    let text = '';
+    for (let i = 0; i < 80 && !want.test(text); i++) {
+      await new Promise((r) => setTimeout(r, 250));
+      try { text = fs.readFileSync(mark, 'utf8'); } catch { /* not yet */ }
+    }
+    assert.match(text, want);
+    fs.rmSync(mark, { force: true });
+  };
   // Stands in for claude, so the sign-in script can be tested without signing in.
-  fs.writeFileSync(path.join(dir, 'claude.cmd'), `@echo off\r\necho %* dir=%CLAUDE_CONFIG_DIR% key=[%ANTHROPIC_API_KEY%]>>"${mark}"\r\n`);
+  fs.writeFileSync(path.join(dir, 'claude.cmd'), `@echo off\r\necho %* dir=%CLAUDE_CONFIG_DIR% key=[%ANTHROPIC_API_KEY%] in=%CD%>>"${mark}"\r\n`);
   const env = { ...process.env, FAKE_DELAY: '300', ANTHROPIC_API_KEY: 'x' };
   const key = Object.keys(env).find((k) => k.toUpperCase() === 'PATH');
   env[key] = dir + path.delimiter + env[key];
@@ -28,20 +38,25 @@ const fs = require('fs'), os = require('os'), path = require('path');
     assert.match(await page.textContent('#steps'), /high effort/);
     await page.screenshot({ path: path.join('dist', 'window.png') });
     for (const k of ['a', 'b']) {
-      fs.rmSync(mark, { force: true });
-      await page.click(`button[aria-label$="account ${k.toUpperCase()}"]`);
-      let text = '';
-      for (let i = 0; i < 60 && !/auth status/.test(text); i++) {
-        await new Promise((r) => setTimeout(r, 250));
-        try { text = fs.readFileSync(mark, 'utf8'); } catch { /* not yet */ }
-      }
-      assert.match(text, new RegExp(`auth login --claudeai dir=.*\\.claude-${k} key=\\[\\]`), text);
+      const K = k.toUpperCase();
+      await page.click(`#tab-${K}`);
+      await page.click(`button[aria-label$="account ${K}"]`);
+      await called(new RegExp(`auth status --text dir=.*\\.claude-${k} key=\\[\\]`));
+      // This account's project from the run above, and its chat.
+      await page.click('#projects button');
+      await page.click('text=Open in Claude Code');
+      await called(new RegExp(`^ ?dir=.*\\.claude-${k} key=\\[\\] in=.*folders`, 'm'));
+      await page.click('.rows button');
+      await page.waitForSelector('.chat .said');
+      await page.click('text=Continue in Claude Code');
+      await called(new RegExp(`--resume"? "?[0-9a-f-]{36}"? dir=.*\\.claude-${k} `));
     }
+    await page.screenshot({ path: path.join('dist', 'project.png') });
     assert.deepEqual(problems, []);
-    console.log('Window, run and both sign-in buttons work on', os.version());
+    console.log('Window, run, projects, sign-in and Claude Code buttons work on', os.version());
   } finally {
-    // The sign-in windows wait for a key press, which would keep this test open too.
-    spawnSync('taskkill', ['/F', '/T', '/FI', 'WINDOWTITLE eq Sign in*']);
+    // The windows it opened wait for a key press, which would keep this test open too.
+    for (const t of ['Sign in*', 'Claude Code, account*', 'Administrator:*']) spawnSync('taskkill', ['/F', '/T', '/FI', `WINDOWTITLE eq ${t}`]);
     await Promise.race([app.close(), new Promise((r) => setTimeout(r, 10000))]);
     app.process().kill();
   }

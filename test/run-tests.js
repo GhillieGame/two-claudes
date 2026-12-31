@@ -3,7 +3,7 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs'), os = require('os'), path = require('path');
-const { createEngine, parseUsage } = require('../engine');
+const { createEngine, parseUsage, accountDir } = require('../engine');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'two-claudes-'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -11,7 +11,7 @@ const engines = [];
 function startApp(extra = {}, options = {}) {
   const logFile = path.join(tmp, `calls-${engines.length}.jsonl`);
   const engine = createEngine({
-    demo: true, runsDir: path.join(tmp, 'runs'), ...options,
+    demo: true, home: tmp, runsDir: path.join(tmp, 'runs'), ...options,
     env: { ...process.env, FAKE_LOG: logFile, FAKE_DELAY: '50', ANTHROPIC_API_KEY: 'x', Anthropic_Auth_Token: 'x', TYPESAFE_API_KEY: 'x', JEV_URL: 'x', CLAUDE_CODE_OAUTH_TOKEN: 'x', ANTHROPIC_BASE_URL: 'http://127.0.0.1:9', ...extra },
   });
   engines.push(engine);
@@ -49,8 +49,8 @@ test('build, review and fix run one at a time with the right account and tools',
   const c = calls(app);
   assert.deepEqual(c.map((x) => x.who + x.event), ['astart', 'aend', 'bstart', 'bend', 'astart', 'aend']);
   const [build, , review, , fix] = c;
-  assert.equal(build.configDir, path.join(os.homedir(), '.claude-a'));
-  assert.equal(review.configDir, path.join(os.homedir(), '.claude-b'));
+  assert.equal(build.configDir, path.join(tmp, '.claude-a'));
+  assert.equal(review.configDir, path.join(tmp, '.claude-b'));
   for (const x of [build, review, fix]) {
     assert.equal(x.args[0], '-p');
     assert.deepEqual(x.leaked, []);
@@ -149,4 +149,49 @@ test('usage comes from run events when the usage command gives no limits', async
   assert.deepEqual(u.A.windows.map((w) => [w.label, w.percent]), [['Current session', 44], ['Current week (all models)', 62]]);
   await run(other, '[limit-b]');
   assert.equal((await checked(other)).B.windows[0].percent, 100);
+});
+test('projects and chats of each account are listed and kept apart', async () => {
+  const home = fs.mkdtempSync(path.join(tmp, 'home-'));
+  const other = startApp({}, { home });
+  assert.deepEqual(await other.projects('A'), []);
+  const dir = folder();
+  await run(other, 'Say hello\nto everyone', dir);
+  const [a] = await other.projects('A'), [b] = await other.projects('B');
+  assert.equal(a.name, path.basename(dir));
+  assert.equal(fs.realpathSync(a.folder), fs.realpathSync(dir));
+  assert.equal((await other.projects('A')).length, 1);
+  const p = await other.project('A', a.id);
+  assert.equal(p.list[0].title, 'Say hello to everyone');
+  assert.equal((await other.project('B', b.id)).list[0].title, 'Review: Say hello to everyone');
+  const chat = await other.chat('A', a.id, p.list[0].id);
+  assert.deepEqual(chat.messages.map((m) => m.who), ['you', 'tools', 'claude', 'you', 'tools', 'claude']);
+  assert.equal(chat.messages[0].text, 'Say hello\nto everyone');
+  await run(other, 'Build a tiny clock', '');
+  assert.ok((await other.projects('B')).some((x) => x.name === 'Build a tiny clock'), 'folders made by the app are named after the task');
+});
+test('project and chat ids cannot reach other files', async () => {
+  fs.mkdirSync(path.join(tmp, '.claude-a'), { recursive: true });
+  fs.writeFileSync(path.join(tmp, '.claude-a', '.credentials.json'), 'secret');
+  for (const id of ['..', '.', '../..', 'a/b', 'a\\b', '', null, 'C:']) await assert.rejects(async () => app.project('A', id), undefined, String(id));
+  await assert.rejects(async () => app.chat('A', 'x', '../../.credentials'));
+  assert.throws(() => app.projects('C'));
+  assert.throws(() => app.terminal('A', '" & calc'));
+});
+test('runs are kept after a restart and can be removed', async () => {
+  const historyDir = path.join(tmp, 'history');
+  const one = startApp({}, { historyDir });
+  const s = await run(one, '[clean] remember me');
+  await checked(one);
+  const two = startApp({}, { historyDir });
+  assert.deepEqual(two.state().runs.map((r) => [r.id, r.title, r.status, r.chosen]), [[s.id, '[clean] remember me', 'done', true]]);
+  assert.match(two.getRun(s.id).review, /NO ISSUES/);
+  const file = path.join(historyDir, fs.readdirSync(historyDir)[0]);
+  fs.writeFileSync(file, JSON.stringify({ ...two.getRun(s.id), status: 'running' }));
+  assert.match(startApp({}, { historyDir }).getRun(s.id).message, /app closed/);
+  two.removeRun(s.id);
+  assert.deepEqual([two.state().runs, fs.readdirSync(historyDir)], [[], []]);
+});
+test('accounts use .claude-a and .claude-b in the user folder', () => {
+  assert.equal(accountDir('/h', 'A'), path.join('/h', '.claude-a'));
+  assert.equal(accountDir('/h', 'B'), path.join('/h', '.claude-b'));
 });

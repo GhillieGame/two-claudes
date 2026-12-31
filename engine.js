@@ -6,12 +6,10 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { spawn, spawnSync } = require('child_process');
+const projects = require('./projects');
 
 const WIN = process.platform === 'win32';
-const ACCOUNTS = {
-  A: { dir: path.join(os.homedir(), '.claude-a') },
-  B: { dir: path.join(os.homedir(), '.claude-b') },
-};
+const accountDir = (home, account) => path.join(home, account === 'B' ? '.claude-b' : '.claude-a');
 
 const COMMON_ARGS = ['-p', '--output-format', 'stream-json', '--verbose'];
 // A may edit files in the project folder. Other shell commands are refused.
@@ -117,9 +115,13 @@ const WINDOW_LABELS = {
   seven_day_opus: 'Current week (Opus only)', seven_day_sonnet: 'Current week (Sonnet only)',
 };
 
-// options: pluginDir (the effortless plugin), demo, standIn (path, optional), runsDir, usageFile (optional), env (for tests)
+// options: home (holds .claude-a and .claude-b), historyDir (optional), onEnd(run), pluginDir (the effortless plugin), demo, standIn (path, optional), runsDir, usageFile (optional), env (for tests)
 function createEngine(options) {
   const baseEnv = options.env || process.env;
+  const dirOf = (account) => {
+    if (account !== 'A' && account !== 'B') throw new Error('Unknown account.');
+    return accountDir(options.home || os.homedir(), account);
+  };
   const pluginDir = options.pluginDir || path.join(__dirname, 'plugins', 'effortless');
   const children = new Set();
   let job = null;
@@ -130,7 +132,7 @@ function createEngine(options) {
       const name = k.toUpperCase(); // Windows variable names ignore case
       if (!REMOVED_ENV.has(name) && name !== 'CLAUDE_CONFIG_DIR') env[k] = v;
     }
-    env.CLAUDE_CONFIG_DIR = ACCOUNTS[account].dir;
+    env.CLAUDE_CONFIG_DIR = dirOf(account);
     return env;
   }
 
@@ -265,6 +267,47 @@ function createEngine(options) {
     };
   })();
 
+  // ---------- past runs ----------
+
+  const publicRun = (j) => { const { child, stopping, ...rest } = j; return rest; };
+  const history = (() => {
+    const dir = options.historyDir, KEEP = 100;
+    const runs = new Map();
+    const file = (id) => path.join(dir, `${id}.json`);
+    if (dir) {
+      fs.mkdirSync(dir, { recursive: true });
+      for (const n of fs.readdirSync(dir)) {
+        if (!/^[0-9a-f-]{36}\.json$/.test(n)) continue;
+        try {
+          const r = JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8'));
+          if (r.id + '.json' !== n || !Array.isArray(r.steps)) continue;
+          if (r.status === 'running') { // the app was closed or the computer stopped
+            r.status = 'stopped';
+            r.message = 'The app closed before this run finished. Files changed so far are still in the folder.';
+            for (const s of r.steps) if (s.status === 'running') { s.status = 'failed'; s.ended = s.ended || s.started; }
+          }
+          runs.set(r.id, r);
+        } catch { /* not a readable run */ }
+      }
+    }
+    const newest = () => [...runs.values()].sort((a, b) => b.started - a.started);
+    function remove(id) {
+      if (!runs.delete(id) || !dir) return;
+      fs.rmSync(file(id), { force: true });
+    }
+    function save(j) {
+      const r = publicRun(j);
+      runs.set(r.id, r);
+      for (const old of newest().slice(KEEP)) remove(old.id);
+      if (dir) try { fs.writeFileSync(file(r.id), JSON.stringify(r)); } catch { /* the run itself matters more */ }
+    }
+    return {
+      save, remove,
+      get: (id) => { const r = runs.get(id); if (!r) throw new Error('This run is no longer in the list.'); return r; },
+      list: () => newest().map((r) => ({ id: r.id, title: projects.oneLine(r.task), status: r.status, started: r.started, cwd: r.cwd, chosen: !!r.chosen })),
+    };
+  })();
+
   // ---------- the job ----------
 
   function log(j, who, text) {
@@ -293,12 +336,6 @@ function createEngine(options) {
     if (!a.signedIn) throw new Stop('error', `Account ${account} is not signed in. Use its Sign in button first.`);
     log(j, 'app', `Account ${account}: signed in${a.email ? ' as ' + a.email : ''}`);
     return { email: a.email };
-  }
-
-  function describeTool(block) {
-    const i = block.input || {};
-    const target = i.file_path || i.path || i.pattern || i.command || i.description || '';
-    return `[${block.name}] ${target}`;
   }
 
   function runStep(j, account, args, prompt, step) {
@@ -343,7 +380,7 @@ function createEngine(options) {
           if (e.error) lastError = e.error;
           for (const b of (e.message && e.message.content) || []) {
             if (b.type === 'text') log(j, account, b.text);
-            else if (b.type === 'tool_use') log(j, account, describeTool(b));
+            else if (b.type === 'tool_use') log(j, account, projects.describeTool(b));
           }
         } else if (e.type === 'result') {
           result = e;
@@ -441,6 +478,9 @@ function createEngine(options) {
       j.child = null;
       if (before) j.files = changes(before, snapshot(j.cwd)).slice(0, 500);
       j.status = end;
+      j.ended = Date.now();
+      history.save(j);
+      if (options.onEnd) options.onEnd(publicRun(j));
       usage.refresh();
     }
   }
@@ -463,7 +503,7 @@ function createEngine(options) {
       fs.mkdirSync(cwd, { recursive: true });
     }
     return {
-      id: crypto.randomUUID(), status: 'running', message: '', task, cwd, log: [], result: '', review: '', files: [], child: null, stopping: false,
+      id: crypto.randomUUID(), started: Date.now(), chosen: !!(body.folder && body.folder.trim()), status: 'running', message: '', task, cwd, log: [], result: '', review: '', files: [], child: null, stopping: false,
       steps: [
         { name: 'Build', account: 'A', status: 'waiting' },
         { name: 'Review', account: 'B', status: 'waiting' },
@@ -474,13 +514,22 @@ function createEngine(options) {
 
   function state() {
     usage.refreshIfOld();
-    let run = null;
-    if (job) { const { child, ...rest } = job; run = rest; }
-    return { demo: !!options.demo, now: Date.now(), usage: usage.state(), run };
+    return {
+      demo: !!options.demo, now: Date.now(), usage: usage.state(),
+      run: job ? { ...publicRun(job), stopping: job.stopping } : null, runs: history.list(),
+    };
+  }
+  function removeRun(id) {
+    if (job && job.id === id) {
+      if (job.status === 'running') throw new Error('Stop the run first.');
+      job = null;
+    }
+    history.remove(id);
   }
   function run(body) {
     if (job && job.status === 'running') throw new Error('A run is already in progress.');
     job = newJob(body || {});
+    history.save(job);
     runJob(job);
   }
   function stop() {
@@ -490,7 +539,17 @@ function createEngine(options) {
     if (job) job.stopping = true;
     for (const c of children) killTree(c);
   }
-  return { state, run, stop, shutdown, refreshUsage: usage.refresh };
+  // What a terminal window needs to open Claude Code as this account.
+  function terminal(account, chat) {
+    if (chat && !/^[0-9a-f-]{36}$/i.test(chat)) throw new Error('Unknown chat.');
+    return { file: findClaude(), args: chat ? ['--resume', chat] : [], env: childEnv(account) };
+  }
+  return {
+    state, run, stop, shutdown, removeRun, terminal, refreshUsage: usage.refresh, getRun: history.get,
+    projects: (account) => projects.listProjects(dirOf(account)),
+    project: (account, id) => projects.getProject(dirOf(account), id),
+    chat: (account, id, chat) => projects.getChat(dirOf(account), id, chat),
+  };
 }
 
-module.exports = { createEngine, parseUsage };
+module.exports = { createEngine, parseUsage, accountDir };

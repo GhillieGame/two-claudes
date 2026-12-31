@@ -1,7 +1,7 @@
 {
   "name": "two-claudes",
   "productName": "Two Claudes",
-  "version": "3.0.1",
+  "version": "3.1.0",
   "description": "Two Claude accounts working on one task",
   "author": "GhillieGame",
   "private": true,
@@ -24,6 +24,7 @@
       "preload.js",
       "engine.js",
       "updater.js",
+      "projects.js",
       "index.html"
     ],
     "extraResources": [

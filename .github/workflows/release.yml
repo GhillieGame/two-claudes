@@ -36,6 +36,7 @@ jobs:
           name: app
           path: |
             dist/window.png
+            dist/project.png
             dist/latest.yml
             dist/Two-Claudes-Setup.exe
             dist/Two-Claudes-Setup.exe.blockmap

@@ -14,6 +14,13 @@ To try it without using any usage, press Win+R and run:
 
     "%LOCALAPPDATA%\Programs\two-claudes\Two Claudes.exe" --demo
 
+## Accounts, projects and runs
+
+- The **Account A** and **Account B** tabs show that account's usage and the projects it has worked in on this computer. Open a project to read its chats, or to open it in Claude Code signed in as that account.
+- Projects are read from the folders Claude Code keeps here (`.claude-a` and `.claude-b`). Projects on claude.ai are not included.
+- **Past runs** keeps the last 100 runs. Removing one from the list does not delete its files.
+- Shortcuts: Ctrl+Enter runs the task, Ctrl+N starts a new one, Ctrl+1 and Ctrl+2 switch accounts.
+
 ## Good to know
 
 - A edits files in the project folder without asking. Use a folder you trust and have a copy of. With no folder given, a new one is made in `Documents\Two Claudes`.

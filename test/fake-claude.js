@@ -33,8 +33,14 @@ if (args[0] === 'auth') {
     event: 'start', at: Date.now(), cwd: process.cwd(), prompt,
     leaked: Object.keys(process.env).filter((k) => /^(ANTHROPIC_(API_KEY|AUTH_TOKEN|BASE_URL)|TYPESAFE_API_KEY|JEV_URL|CLAUDE_CODE_OAUTH_TOKEN)$/i.test(k)),
   });
-  const say = (text) => out({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text }] }, session_id });
-  const tool = (name, input) => out({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', name, input }] }, session_id });
+  // Keeps the chat where Claude Code would, so projects can be shown in test mode.
+  const chatDir = path.join(configDir, 'projects', process.cwd().replace(/[^A-Za-z0-9]/g, '-'));
+  fs.mkdirSync(chatDir, { recursive: true });
+  const keep = (type, content) => fs.appendFileSync(path.join(chatDir, `${session_id}.jsonl`),
+    JSON.stringify({ type, message: { role: type, content }, cwd: process.cwd(), timestamp: new Date().toISOString(), sessionId: session_id }) + '\n');
+  keep('user', prompt);
+  const say = (text) => keep('assistant', [{ type: 'text', text }]) || out({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text }] }, session_id });
+  const tool = (name, input) => keep('assistant', [{ type: 'tool_use', name, input }]) || out({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', name, input }] }, session_id });
   const finish = (result, is_error = false) => {
     out({ type: 'result', subtype: 'success', is_error, result, session_id, num_turns: 1, usage: { output_tokens: 1234 } });
     record({ event: 'end', at: Date.now() });
