@@ -65,6 +65,10 @@ const actions = {
   projects: (account) => engine.projects(account),
   project: ({ account, id }) => engine.project(account, id),
   chat: ({ account, id, chat }) => engine.chat(account, id, chat),
+  addProject: ({ account, ...what }) => engine.addProject(account, what),
+  removeProject: ({ account, id }) => engine.removeProject(account, id),
+  // The window gives an id, never an address. Opens in the person's own browser.
+  openProjectLink: ({ account, id }) => shell.openExternal(engine.projectLink(account, id)),
   terminal: (what) => openTerminal(what),
   theme: (theme) => {
     if (!['system', 'light', 'dark'].includes(theme)) throw new Error('Unknown theme.');
@@ -98,6 +102,7 @@ else {
       demo: DEMO,
       home: DEMO ? demoHome : null,
       historyDir: path.join(DEMO ? demoHome : app.getPath('userData'), 'runs'),
+      savedFile: path.join(DEMO ? demoHome : app.getPath('userData'), 'projects.json'),
       onEnd: tellWhenDone,
       pluginDir: app.isPackaged ? path.join(process.resourcesPath, 'effortless') : null,
       standIn: app.isPackaged ? path.join(process.resourcesPath, 'fake-claude.js') : null,

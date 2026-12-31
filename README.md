@@ -17,7 +17,8 @@ To try it without using any usage, press Win+R and run:
 ## Accounts, projects and runs
 
 - The **Account A** and **Account B** tabs show that account's usage and the projects it has worked in on this computer. Open a project to read its chats, or to open it in Claude Code signed in as that account.
-- Projects are read from the folders Claude Code keeps here (`.claude-a` and `.claude-b`). Projects on claude.ai are not included.
+- Projects are read from the folders Claude Code keeps here (`.claude-a` and `.claude-b`). 
+- **+ Add** puts any project in an account's list: a claude.ai project link, a folder, or both. The link opens in your browser. claude.ai has no way for other apps to read a project, so its conversations are not shown in the app.
 - **Past runs** keeps the last 100 runs. Removing one from the list does not delete its files.
 - Shortcuts: Ctrl+Enter runs the task, Ctrl+N starts a new one, Ctrl+1 and Ctrl+2 switch accounts.
 

@@ -169,6 +169,34 @@ test('projects and chats of each account are listed and kept apart', async () =>
   await run(other, 'Build a tiny clock', '');
   assert.ok((await other.projects('B')).some((x) => x.name === 'Build a tiny clock'), 'folders made by the app are named after the task');
 });
+test('added projects are listed, joined with the chats of their folder, and kept', async () => {
+  const home = fs.mkdtempSync(path.join(tmp, 'home-')), savedFile = path.join(home, 'projects.json');
+  const one = startApp({}, { home, savedFile });
+  const dir = fs.realpathSync(folder()), link = 'https://claude.ai/code/project/chan_01Abc';
+  const web = one.addProject('A', { name: 'On the web', link: link + '?thread=x#y' });
+  const both = one.addProject('A', { link: 'https://claude.ai/project/0a-1b', folder: dir });
+  assert.equal(one.projectLink('A', web), link);
+  assert.deepEqual((await one.project('A', both)).list, []);
+  await run(one, 'Say hello', dir);
+  const two = startApp({}, { home, savedFile });
+  assert.deepEqual((await two.projects('A')).map((p) => [p.name, p.chats]), [['On the web', 0], [path.basename(dir), 1]], 'the folder is not listed twice');
+  const p = await two.project('A', both);
+  assert.equal((await two.chat('A', p.chatsIn, p.list[0].id)).messages[0].text, 'Say hello');
+  assert.ok((await two.projects('B')).every((x) => !x.added), 'only in the account it was added to');
+  assert.throws(() => two.projectLink('B', web));
+  assert.throws(() => two.addProject('A', { name: 'again', link }), /already in the list/);
+  two.removeProject('A', both);
+  assert.deepEqual((await two.projects('A')).map((x) => !!x.added), [true, false], 'its chats are still there');
+});
+test('only links to claude.ai projects and real folders can be added', () => {
+  for (const link of ['http://claude.ai/code/project/x', 'https://claude.ai.evil.com/project/x', 'https://claude.ai@evil.com/project/x', 'https://claude.ai:8443/project/x', 'https://claude.ai/logout', 'file:///C:/x', 'javascript:alert(1)', 'calc.exe']) {
+    assert.throws(() => app.addProject('A', { name: 'x', link }), /not a link/, link);
+  }
+  assert.throws(() => app.addProject('A', { name: 'x' }), /Paste a claude.ai/);
+  assert.throws(() => app.addProject('A', { link: 'https://claude.ai/project/x' }), /name/);
+  assert.throws(() => app.addProject('A', { folder: path.join(tmp, 'missing') }), /does not exist/);
+  assert.throws(() => app.addProject('C', { name: 'x', link: 'https://claude.ai/project/x' }), /Unknown account/);
+});
 test('project and chat ids cannot reach other files', async () => {
   fs.mkdirSync(path.join(tmp, '.claude-a'), { recursive: true });
   fs.writeFileSync(path.join(tmp, '.claude-a', '.credentials.json'), 'secret');

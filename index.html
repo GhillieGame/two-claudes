@@ -60,6 +60,9 @@ main{overflow:auto;min-height:0;display:flex;flex-direction:column}
 .folder{flex:1;min-width:0;display:flex;align-items:center;gap:6px}
 .folder input{flex:1;min-width:0;max-width:380px;border:1px solid var(--line);border-radius:8px;background:none;padding:6px 10px}
 .hint{text-align:center}
+.form{display:grid;gap:16px;max-width:560px}.form label{display:grid;gap:4px;font-weight:600}.form label span{font-weight:400}
+.form input{width:100%;min-width:0;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:8px 10px;font-weight:400}
+.form .pick{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
 .steps{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:12px;background:var(--card)}
 .steps li{padding:10px 14px;min-width:0}.steps li+li{border-left:1px solid var(--line)}
 .st{font-weight:600}.running .st{color:var(--accent)}.done .st{color:var(--ok)}.failed .st,.limit .st,.stopped .st,.error .st{color:var(--bad)}.waiting .st,.skipped .st{color:var(--dim);font-weight:400}
@@ -92,7 +95,7 @@ details summary{cursor:pointer;color:var(--dim)}details div{padding:6px 0 0 16px
   <div id="account" role="tabpanel">
     <div id="who"></div>
     <div id="limits"></div>
-    <div><p class="head">Projects</p><ul id="projects" class="items"></ul></div>
+    <div><div class="bar head"><span>Projects</span><button id="add" class="link small" aria-label="Add a project">+ Add</button></div><ul id="projects" class="items"></ul></div>
   </div>
   <footer class="small">
     <p id="update" role="status" hidden></p>
@@ -135,7 +138,7 @@ const UPDATE = {
   downloading: (a) => `Downloading version ${a.next} (${a.percent}%)`, ready: (a) => `Version ${a.next} is ready.`,
   failed: () => 'Could not check for updates. Try again later.',
 };
-// view: {name: home | run | runs | project | chat, ...what it shows}
+// view: {name: home | run | runs | project | chat | add, ...what it shows}
 let s = null, view = { name: 'home' }, account = recall('account') === 'B' ? 'B' : 'A', projects = { A: null, B: null };
 let tab = 'activity', wasRunning = false, problem = '', drawn = {};
 const changed = (part, data) => { const k = JSON.stringify(data) ?? ''; if (drawn[part] === k) return false; drawn[part] = k; return true; };
@@ -229,10 +232,10 @@ function drawSidebar() {
   }
   const list = projects[account];
   if (changed('projects', [account, list, view.name === 'project' || view.name === 'chat' ? view.id : ''])) {
-    $('projects').replaceChildren(...(!list ? [] : !list.length ? [el('li', 'small dim none', 'None yet. They appear after this account works in a folder.')] : list.map((p) => {
+    $('projects').replaceChildren(...(!list ? [] : !list.length ? [el('li', 'small dim none', 'None yet. They appear after this account works in a folder, or when you add one.')] : list.map((p) => {
       const b = button('', '', () => openProject(account, p.id));
-      b.append(el('span', 'cut', p.name), el('span', 'small dim', `${p.chats} ${p.chats === 1 ? 'chat' : 'chats'}, ${ago(p.at)}`));
-      b.title = p.folder;
+      b.append(el('span', 'cut', p.name), el('span', 'small dim', [p.link ? 'claude.ai' : '', p.chats ? `${p.chats} ${p.chats === 1 ? 'chat' : 'chats'}, ${ago(p.at)}` : p.link ? '' : 'No chats yet'].filter(Boolean).join(', ')));
+      b.title = p.folder || p.link;
       if (view.account === account && view.id === p.id) b.setAttribute('aria-current', 'page');
       return el('li', '', b);
     })));
@@ -274,7 +277,7 @@ async function openProject(acc, id) {
   try { go({ name: 'project', account: acc, id, project: await call('project', { account: acc, id }) }); } catch (e) { fail(e); loadProjects(); }
 }
 async function openChat(acc, project, chat) {
-  try { go({ name: 'chat', account: acc, id: project.id, project, chat: await call('chat', { account: acc, id: project.id, chat }) }); } catch (e) { fail(e); }
+  try { go({ name: 'chat', account: acc, id: project.id, project, chat: await call('chat', { account: acc, id: project.chatsIn, chat }) }); } catch (e) { fail(e); }
 }
 function fail(e) { problem = e.message; drawn.page = undefined; draw(); }
 const problemNote = () => { if (!problem) return null; const p = el('p', 'note bad', problem); p.setAttribute('role', 'alert'); return p; };
@@ -291,16 +294,43 @@ function projectPage() {
   const { project: p, account: acc } = view;
   if (!changed('page', ['project', acc, p, problem])) return;
   $('page').replaceChildren(
-    el('div', '', el('h1', '', p.name), el('p', 'dim small', `Account ${acc}, ${p.folder || 'unknown folder'}`)), problemNote() || '',
-    el('div', 'actions', button('New task here', 'btn main', () => newTaskIn(p.folder)),
-      button('Open in Claude Code', 'btn', () => act('terminal', { account: acc, folder: p.folder })),
-      button('Open folder', 'btn', () => act('openFolder', p.folder))),
-    el('h2', '', 'Chats'),
-    el('ul', 'rows', ...p.list.map((c) => {
+    el('div', '', el('h1', '', p.name), el('p', 'dim small', `Account ${acc}, ${p.folder || (p.link ? 'on claude.ai' : 'unknown folder')}`)), problemNote() || '',
+    el('div', 'actions', ...[
+      p.link ? button('Open on claude.ai', p.folder ? 'btn' : 'btn main', () => act('openProjectLink', { account: acc, id: p.id })) : null,
+      ...(p.folder || !p.link ? [button('New task here', 'btn main', () => newTaskIn(p.folder)),
+        button('Open in Claude Code', 'btn', () => act('terminal', { account: acc, folder: p.folder })),
+        button('Open folder', 'btn', () => act('openFolder', p.folder))] : []),
+      p.added ? button('Remove from list', 'btn', async () => { if (await act('removeProject', { account: acc, id: p.id })) { go({ name: 'home' }); loadProjects(); } }) : null,
+    ].filter(Boolean)),
+    p.link ? el('p', 'dim small', `Opens in your browser, so sign in there as account ${acc}. Its conversations stay on claude.ai and are not shown here.`) : '',
+    el('h2', '', p.link ? 'Chats on this computer' : 'Chats'),
+    !p.list.length ? el('p', 'dim', p.folder ? 'None yet. They appear after this account works in the folder.' : 'None. This project has no folder on this computer.') : el('ul', 'rows', ...p.list.map((c) => {
       const b = button('', '', () => openChat(acc, p, c.id));
       b.append(el('span', 'cut', c.title), el('span', 'dim small', ago(c.at)));
       return el('li', '', b);
     })));
+}
+function addPage() {
+  const { account: acc, form } = view;
+  if (!changed('page', ['add', acc, problem])) return;
+  const field = (key, label, hint, placeholder) => {
+    const i = el('input'); i.id = 'add-' + key; i.value = form[key]; i.placeholder = placeholder; i.spellcheck = false;
+    i.oninput = () => { form[key] = i.value; };
+    i.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) save(); };
+    return el('label', '', label, el('span', 'dim small', hint), i);
+  };
+  const save = async () => {
+    try { const id = await call('addProject', { account: acc, ...form }); await loadProjects(); openProject(acc, id); } catch (e) { fail(e); }
+  };
+  const browse = button('Browse…', 'btn', async () => { const f = await call('pickFolder'); if (f) { form.folder = f; if ($('add-folder')) $('add-folder').value = f; } });
+  $('page').replaceChildren(
+    el('div', '', el('h1', '', `Add a project to account ${acc}`), el('p', 'dim', 'Give a claude.ai link, a folder on this computer, or both.')), problemNote() || '',
+    el('div', 'form',
+      field('link', 'claude.ai link', 'Open the project in your browser and copy the address.', 'https://claude.ai/code/project/…'),
+      el('div', 'pick', field('folder', 'Folder', 'Lets you start tasks and see chats from this computer.', 'C:\\Projects\\my-app'), browse),
+      field('name', 'Name', 'Leave empty to use the folder name.', ''),
+      el('div', 'actions', button('Add project', 'btn main', save), button('Cancel', 'btn', () => go({ name: 'home' })))));
+  if (!problem) $('add-link').focus();
 }
 function chatPage() {
   const { project: p, account: acc, chat: c } = view;
@@ -370,7 +400,7 @@ function draw() {
   }
   wasRunning = running;
   drawSidebar();
-  ({ home: homePage, run: runPage, runs: runsPage, project: projectPage, chat: chatPage })[view.name]();
+  ({ home: homePage, run: runPage, runs: runsPage, project: projectPage, chat: chatPage, add: addPage })[view.name]();
 }
 
 let timer;
@@ -398,6 +428,7 @@ $('pick').onclick = async () => { const f = await call('pickFolder'); if (f) $('
 $('nav-home').onclick = () => go({ name: 'home' });
 $('nav-runs').onclick = () => go({ name: 'runs' });
 $('nav-run').onclick = openCurrent;
+$('add').onclick = () => go({ name: 'add', account, form: { link: '', folder: '', name: '' } });
 $('tab-A').onclick = () => choose('A'); $('tab-B').onclick = () => choose('B');
 $('check').onclick = () => act('checkUpdate'); $('install').onclick = () => act('installUpdate');
 $('theme').onchange = () => act('theme', $('theme').value);
