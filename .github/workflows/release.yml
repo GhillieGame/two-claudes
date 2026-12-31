@@ -37,6 +37,8 @@ jobs:
           path: |
             dist/window.png
             dist/project.png
+            dist/add.png
+            dist/web-project.png
             dist/latest.yml
             dist/Two-Claudes-Setup.exe
             dist/Two-Claudes-Setup.exe.blockmap

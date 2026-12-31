@@ -7,6 +7,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawn, spawnSync } = require('child_process');
 const projects = require('./projects');
+const { createSaved, sameFolder } = require('./saved');
 
 const WIN = process.platform === 'win32';
 const accountDir = (home, account) => path.join(home, account === 'B' ? '.claude-b' : '.claude-a');
@@ -115,7 +116,7 @@ const WINDOW_LABELS = {
   seven_day_opus: 'Current week (Opus only)', seven_day_sonnet: 'Current week (Sonnet only)',
 };
 
-// options: home (holds .claude-a and .claude-b), historyDir (optional), onEnd(run), pluginDir (the effortless plugin), demo, standIn (path, optional), runsDir, usageFile (optional), env (for tests)
+// options: home (holds .claude-a and .claude-b), historyDir (optional), savedFile (optional), onEnd(run), pluginDir (the effortless plugin), demo, standIn (path, optional), runsDir, usageFile (optional), env (for tests)
 function createEngine(options) {
   const baseEnv = options.env || process.env;
   const dirOf = (account) => {
@@ -544,10 +545,32 @@ function createEngine(options) {
     if (chat && !/^[0-9a-f-]{36}$/i.test(chat)) throw new Error('Unknown chat.');
     return { file: findClaude(), args: chat ? ['--resume', chat] : [], env: childEnv(account) };
   }
+
+  // ---------- projects: those Claude Code keeps here, and those the person added ----------
+
+  const saved = createSaved(options.savedFile);
+  async function listProjects(account) {
+    const here = await projects.listProjects(dirOf(account));
+    const added = saved.list(account).map((p) => {
+      const match = here.find((x) => sameFolder(x.folder, p.folder));
+      return { ...p, chatsIn: match ? match.id : '', chats: match ? match.chats : 0, at: match ? match.at : 0 };
+    });
+    const shown = new Set(added.map((p) => p.chatsIn));
+    return [...added, ...here.filter((p) => !shown.has(p.id))];
+  }
+  async function getProject(account, id) {
+    const dir = dirOf(account);
+    if (typeof id !== 'string' || !id.startsWith('saved-')) return { ...await projects.getProject(dir, id), chatsIn: id };
+    const p = saved.get(account, id);
+    const { chatsIn } = (await listProjects(account)).find((x) => x.id === id);
+    return { ...p, chatsIn, list: chatsIn ? (await projects.getProject(dir, chatsIn)).list : [] };
+  }
   return {
     state, run, stop, shutdown, removeRun, terminal, refreshUsage: usage.refresh, getRun: history.get,
-    projects: (account) => projects.listProjects(dirOf(account)),
-    project: (account, id) => projects.getProject(dirOf(account), id),
+    projects: (account) => { dirOf(account); return listProjects(account); },
+    project: getProject,
+    addProject: (account, what) => { dirOf(account); return saved.add(account, what); },
+    removeProject: saved.remove, projectLink: saved.link,
     chat: (account, id, chat) => projects.getChat(dirOf(account), id, chat),
   };
 }

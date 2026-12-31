@@ -52,6 +52,23 @@ const fs = require('fs'), os = require('os'), path = require('path');
       await called(new RegExp(`--resume"? "?[0-9a-f-]{36}"? dir=.*\\.claude-${k} `));
     }
     await page.screenshot({ path: path.join('dist', 'project.png') });
+    // Add a claude.ai project. The browser is not really opened.
+    await app.evaluate(({ shell }) => { shell.openExternal = async (url) => { globalThis.openedLink = url; }; });
+    await page.click('#tab-A');
+    await page.click('#add');
+    await page.fill('#add-name', 'My web project');
+    await page.fill('#add-link', 'https://example.com/');
+    await page.click('text=Add project');
+    await page.waitForSelector('#page .note.bad');
+    assert.equal(await page.inputValue('#add-name'), 'My web project', 'a mistake does not clear the form');
+    await page.screenshot({ path: path.join('dist', 'add.png') });
+    await page.fill('#add-link', 'https://claude.ai/code/project/chan_test');
+    await page.click('text=Add project');
+    await page.click('text=Open on claude.ai');
+    assert.equal(await app.evaluate(() => globalThis.openedLink), 'https://claude.ai/code/project/chan_test');
+    await page.screenshot({ path: path.join('dist', 'web-project.png') });
+    await page.click('text=Remove from list');
+    await page.waitForFunction(() => !document.querySelector('#projects').textContent.includes('My web project'));
     assert.deepEqual(problems, []);
     console.log('Window, run, projects, sign-in and Claude Code buttons work on', os.version());
   } finally {
