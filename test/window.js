@@ -2,6 +2,7 @@
 // Opens the packaged app on real Windows in test mode, does a run, and presses a sign-in button.
 const { _electron } = require('playwright-core');
 const assert = require('node:assert/strict');
+const { spawnSync } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path');
 
 (async () => {
@@ -38,5 +39,11 @@ const fs = require('fs'), os = require('os'), path = require('path');
     }
     assert.deepEqual(problems, []);
     console.log('Window, run and both sign-in buttons work on', os.version());
-  } finally { await app.close(); }
+  } finally {
+    // The sign-in windows wait for a key press, which would keep this test open too.
+    spawnSync('taskkill', ['/F', '/T', '/FI', 'WINDOWTITLE eq Sign in*']);
+    await Promise.race([app.close(), new Promise((r) => setTimeout(r, 10000))]);
+    app.process().kill();
+  }
+  process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });
